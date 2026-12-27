@@ -21,7 +21,8 @@ Steps (any failure stops the build: nothing deploys):
   6. the in-browser engine bundle, site/static/busytex/ (tools/busytex_bundle.py), unless --no-bundle and the bundle
      was made from the current preamble.tex and the current page of the competitions' papers.
   7. PDF.js (the npm package pdfjs-dist) is copied into site/static/pdfjs/.
-  8. the riddles are checked and written to site/static/riddles/ (bank/riddles.py).
+  8. the riddles are checked and written to site/static/riddles/ (bank/riddles.py), and the sheet of the club's people
+     is checked (bank/people.py).
   9. the HTML pages, from templates/ into site/.
 Everything written is a build output, git-ignored: CI builds and deploys its own copies.  On main, CI first runs
 bank/leave_out.py, which deletes broken problem files from its own checkout; this script itself stays strict.
@@ -45,6 +46,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bank import appendix as A  # noqa: E402
 from bank import competitions as C  # noqa: E402
 from bank import paths  # noqa: E402
+from bank import people  # noqa: E402
 from bank import problems as P  # noqa: E402
 from bank import riddles as R  # noqa: E402
 from bank import sources  # noqa: E402
@@ -353,7 +355,17 @@ def write_competitions(preview):
     return competitions
 
 
-def render_pages(index, catalogue, build, items, pdfjs, forms, previews, riddles, competitions):
+def read_people():
+    """What people.html shows (bank/people.py)."""
+    try:
+        rows = people.load()
+    except (OSError, ValueError) as e:
+        fail("association-documents/people.csv:\n" + str(e))
+    print(f"{len({r['name'] for r in rows})} people, {len(rows)} lines")
+    return people.listed(rows)
+
+
+def render_pages(index, catalogue, build, items, pdfjs, forms, previews, riddles, competitions, members):
     env = Environment(loader=FileSystemLoader(paths.TEMPLATES_DIR), autoescape=False)
 
     def url_for(endpoint, **kw):
@@ -381,6 +393,7 @@ def render_pages(index, catalogue, build, items, pdfjs, forms, previews, riddles
     pages = [("index.html", {"page": "home", "riddle_count": len(R.shown(riddles))}),
              ("events.html", {"page": "events", "page_title": "Events", "competitions": competitions, "engine": engine}),
              ("riddles.html", {"page": "riddles", "page_title": "Miscellaneous", "riddle_months": months}),
+             ("people.html", {"page": "people", "page_title": "Our Members, Past and Present", "members": members}),
              ("problems.html", {"page": "problems", "page_title": "Problems", "bank_data_json": bank_data, **tree_top(index)}),
              ("propose.html", {"page": "propose", "page_title": "Propose a problem", "propose_data_json": propose_data,
                                "appendix_results": results, "engine_mb": engine_download_mb()})]
@@ -455,10 +468,13 @@ def main(argv=None):
     step("riddles")
     riddles = write_riddles()
 
+    step("people")
+    members = read_people()
+
     step("HTML pages")
-    render_pages(index, catalogue, build, items, pdfjs, origin_forms(probs), previews, riddles, competitions)
+    render_pages(index, catalogue, build, items, pdfjs, origin_forms(probs), previews, riddles, competitions, members)
     month_files = sorted(os.path.relpath(f, paths.SITE_DIR) for f in glob.glob(os.path.join(paths.RIDDLES_DATA_DIR, "months", "*.html")))
-    check_fonts(catalogue, index, ("index.html", "events.html", "riddles.html", "problems.html", "propose.html", "404.html", *month_files))
+    check_fonts(catalogue, index, ("index.html", "events.html", "riddles.html", "people.html", "problems.html", "propose.html", "404.html", *month_files))
     print(f"\n🎉 Site built in 'website-code/site/'{' (preview)' if a.preview else ''}. Serve it from website-code/ with: python3 -m http.server 8000 --directory site")
 
 

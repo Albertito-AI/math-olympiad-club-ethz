@@ -267,8 +267,8 @@ try {
     // a finger's 44 px around the middle of a target, drawn or not, are that target's and no other's
     const small = [];
     let fingers = 0;
-    for (const [path, there, targets] of [['index.html', '#riddle[data-riddle]', '.fold > summary'], ['riddles.html#june', '#june [data-loaded="yes"]', '.riddle-months a, .fold > summary'],
-      ['events.html', 'html[data-ready]', '.event-make, .carousel-btn']]) {
+    for (const [path, there, targets] of [['index.html', '#riddle[data-riddle]', '.fold > summary, .people-link'], ['riddles.html#june', '#june [data-loaded="yes"]', '.riddle-months a, .fold > summary'],
+      ['events.html', 'html[data-ready]', '.pdf-make, .carousel-btn']]) {
       await p.goto(`${base}/${path}`);
       await p.waitForSelector(there);
       const seen = await p.evaluate(targets => [...document.querySelectorAll(targets)].filter(t => t.checkVisibility()).map(t => {
@@ -279,7 +279,7 @@ try {
       fingers += seen.length;
       small.push(...new Set(seen.filter(t => !t.mine).map(t => t.name)));
     }
-    check(fingers > 20 && !small.length, `a finger gets 44 px of its own for each month, fold and arrow, for Paper and for Solutions (${fingers} targets${small.length ? '; not for ' + small.join(', ') : ''})`);
+    check(fingers > 20 && !small.length, `a finger gets 44 px of its own for each month, fold and arrow, for Paper and Solutions and for the line under the teams (${fingers} targets${small.length ? '; not for ' + small.join(', ') : ''})`);
     await c.close();
 
     for (const width of [320, 345, 374, 375, 390]) {
@@ -299,7 +299,7 @@ try {
   }
 
   console.log('4b. nothing jumps on arrival');
-  for (const [path, most] of [['problems.html', 0.02], ['problems.html?a=analysis', 0.05], ['index.html', 0.02], ['events.html', 0.02], ['riddles.html', 0.02], ['riddles.html#june', 0.05], ['propose.html', 0.02]]) {
+  for (const [path, most] of [['problems.html', 0.02], ['problems.html?a=analysis', 0.05], ['index.html', 0.02], ['events.html', 0.02], ['riddles.html', 0.02], ['riddles.html#june', 0.05], ['people.html', 0.02], ['propose.html', 0.02]]) {
     const c = await phone();
     const p = watch(await c.newPage());
     await p.route(/\/riddles\/months\//, async r => { await p.waitForFunction(() => performance.getEntriesByType('paint').length); await r.continue(); });     // seen without the month first
@@ -657,34 +657,39 @@ try {
       `three competitions, one at a time: the arrows go on and back round, and the page stays as wide as a phone (places ${seen.join(', ')})`);
     // "Paper" and "Solutions" are made here, with the engine of the Problems page; a preview build shows every solution
     const own = await p.evaluate(() => ({ names: [...document.querySelectorAll('.event h2')].map(h => h.textContent),
-      buttons: [...document.querySelectorAll('.event')].map(e => [...e.querySelectorAll('.event-make')].map(b => b.textContent).join('+')),
+      buttons: [...document.querySelectorAll('.event')].map(e => [...e.querySelectorAll('.pdf-make')].map(b => b.textContent).join('+')),
       links: document.querySelectorAll('.event-files a').length,
       first: !!(document.querySelector('.events').compareDocumentPosition(document.querySelector('.carousel')) & Node.DOCUMENT_POSITION_FOLLOWING) }));
     check(own.names.includes('Combinatorics Cup') && own.first && own.links === 0 && own.buttons.every(b => b === 'Paper' || b === 'Paper+Solutions'),
       `the club's own competitions come first, each with its paper to make, and its solutions when some are shown (${own.names.map((n, i) => `${n}: ${own.buttons[i]}`).join(' | ')})`);
-    // the PDF is shown in a card as on the Problems page: its title, its ×, the problems and pages, the paper on top
-    const CARD = v => `.event .event-out > .card[data-variant="${v}"]`;
-    const shown = () => p.evaluate(() => [...document.querySelectorAll('.event .event-out > .card')].filter(c => !c.hidden).map(c => c.dataset.variant).join('+'));
+    // the PDFs are shown under their names, one at a time: the name of the one on the screen is lit and has its ×
+    const NAME = v => `.event .pdf-name[data-variant="${v}"] > .pdf-make`, PDF = v => `.event .event-out > [data-variant="${v}"]`;
+    const row = () => p.evaluate(() => { const names = [...document.querySelectorAll('.event')][0].querySelectorAll('.pdf-name'), of = pick => [...names].filter(pick).map(n => n.dataset.variant).join('+');
+      return { lit: of(n => n.classList.contains('is-on')), cross: of(n => getComputedStyle(n.querySelector('.pdf-x')).visibility === 'visible'), off: of(n => n.querySelector('.pdf-make').getAttribute('aria-disabled') === 'true'),
+        left: Math.round(names[names.length - 1].getBoundingClientRect().left), shown: [...document.querySelectorAll('.event .event-out > [data-variant]')].filter(b => b.checkVisibility()).map(b => b.dataset.variant).join('+'),
+        greyed: !!document.querySelector('.event .is-stale'), cancel: !document.querySelector('.event .event-cancel').hidden, focus: document.activeElement?.parentElement?.dataset.variant }; });
+    const rest = await row();
     await p.evaluate(() => { const said = document.getElementById('event-announce'); window.__heard = []; new MutationObserver(() => window.__heard.push(said.textContent)).observe(said, { childList: true }); });
-    await p.click('.event .event-make[data-variant="paper"]');                  // a fresh visit: the engine is downloaded, there is time to cancel
+    await p.click(NAME('paper'));                  // a fresh visit: the engine is downloaded, there is time to cancel
     await p.waitForSelector('.event .event-cancel:not([hidden])');
-    const making = await p.evaluate(() => ({ body: document.querySelector('.event .event-out > .card[data-variant="paper"] .bank-out-body').textContent,
-      x: document.querySelector('.event .event-out > .card[data-variant="paper"] .bank-out-x').hidden, made: [...document.querySelectorAll('.event .event-make')].every(b => b.disabled) }));
+    const making = await row(), says = await p.textContent(PDF('paper'));
     await p.click('.event .event-cancel');
     await p.waitForFunction(() => document.querySelector('.event .event-status').textContent === 'Cancelled.');
-    const cancelled = await p.evaluate(() => ({ cancel: document.querySelector('.event .event-cancel').hidden, made: [...document.querySelectorAll('.event .event-make')].some(b => b.disabled) }));
-    check(making.body === 'Compiling…' && making.x && making.made && cancelled.cancel && !cancelled.made && await shown() === '',
-      'while the paper is made its card says "Compiling…" and Cancel stands beside the buttons; Cancel stops it, says so, and takes the card away');
+    const cancelled = await row();
+    check(rest.lit === '' && rest.cross === '' && rest.shown === '' && says === 'Compiling…' && making.lit === 'paper' && making.cross === '' && making.off === own.buttons[0].toLowerCase() && making.shown === 'paper'
+      && !cancelled.cancel && cancelled.off === '' && cancelled.lit === '' && cancelled.shown === '',
+      'while the paper is made its name is lit, "Compiling…" stands under it and Cancel beside the names; Cancel stops it, says so, and leaves nothing on the screen');
     const make = async variant => {
-      await p.click(`.event .event-make[data-variant="${variant}"]`);
-      await p.waitForSelector(`${CARD(variant)} a[download]`, { timeout: 180000 });
-      return p.evaluate(async sel => {
-        const card = document.querySelector(sel), a = card.querySelector('a[download]');
+      await p.click(NAME(variant));
+      const during = await row();
+      await p.waitForSelector(`${PDF(variant)} a[download]`, { timeout: 180000, state: 'visible' });
+      const seen = await p.evaluate(async sel => {
+        const place = document.querySelector(sel), a = place.querySelector('a[download]');
         const bytes = new Uint8Array(await (await fetch(a.href)).arrayBuffer());
-        return { name: a.download, head: String.fromCharCode(...bytes.slice(0, 5)), bytes: bytes.length, pdf: Array.from(bytes), open: card.querySelector('a[target="_blank"]').textContent,
-          title: card.querySelector('.card-header').firstChild.textContent, x: !card.querySelector('.bank-out-x').hidden, count: card.querySelector('.bank-out-body > .small').textContent,
+        return { name: a.download, href: a.href, head: String.fromCharCode(...bytes.slice(0, 5)), bytes: bytes.length, pdf: Array.from(bytes), open: place.querySelector('a[target="_blank"]').textContent, count: place.querySelector(':scope > .small').textContent,
           status: document.querySelector('.event-status').textContent, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth };
-      }, CARD(variant));
+      }, PDF(variant));
+      return { ...seen, during, row: await row() };
     };
     const named = ({ name, pdf }) => {      // its problems 1 to 5 too
       const f = join(mkdtempSync(join(tmpdir(), 'paper-e2e-')), name);
@@ -694,26 +699,29 @@ try {
     };
     const paper = await make('paper');
     check(paper.head === '%PDF-' && paper.bytes > 20000 && paper.name === '2026-12-09-combinatorics-cup.pdf' && paper.open === 'Open PDF' && paper.status === '' && paper.wide <= 0
-      && paper.title === 'Paper' && paper.x && /^5 problems(, \d+ pages?)?$/.test(paper.count),
-      `a click on "Paper" makes the paper in the browser and shows it in its card, with its ×, Open PDF and Download PDF (${paper.name}, ${paper.bytes} bytes, ${paper.count})`);
+      && paper.row.lit === 'paper' && paper.row.cross === 'paper' && paper.row.shown === 'paper' && /^5 problems(, \d+ pages?)?$/.test(paper.count) && (await p.locator('.event .card-header').count()) === 0,
+      `a click on "Paper" makes the paper in the browser and shows it under its name, said once, with its ×, Open PDF and Download PDF (${paper.name}, ${paper.bytes} bytes, ${paper.count})`);
     named(paper);
     if (own.buttons[own.names.indexOf('Combinatorics Cup')] === 'Paper+Solutions') {
+      check(paper.row.left > rest.left + 8, `its × slides "Solutions" aside (${rest.left} → ${paper.row.left} px)`);
       const solutions = await make('solutions');
-      const above = await p.evaluate(([a, b]) => document.querySelector(a).getBoundingClientRect().bottom <= document.querySelector(b).getBoundingClientRect().top, [CARD('paper'), CARD('solutions')]);
-      check(solutions.head === '%PDF-' && solutions.bytes > paper.bytes && solutions.name === '2026-12-09-combinatorics-cup-solutions.pdf' && solutions.title === 'Paper with solutions'
-        && await shown() === 'paper+solutions' && above,
-        `and a click on "Solutions" the paper with its solutions, in a second card under the paper (${solutions.name}, ${solutions.bytes} bytes)`);
+      check(solutions.head === '%PDF-' && solutions.bytes > paper.bytes && solutions.name === '2026-12-09-combinatorics-cup-solutions.pdf' && solutions.during.lit === 'solutions' && solutions.during.shown === 'paper' && solutions.during.greyed
+        && solutions.row.lit === 'solutions' && solutions.row.cross === 'solutions' && solutions.row.shown === 'solutions' && !solutions.row.greyed && solutions.row.left === rest.left,
+        `a click on "Solutions" swaps them: the paper waits, greyed, then the paper with its solutions takes its place, and the × goes over to its name (${solutions.name}, ${solutions.bytes} bytes)`);
       named(solutions);
-      await p.click(`${CARD('paper')} .bank-out-x`);
-      const focus = await p.evaluate(() => document.activeElement && document.activeElement.dataset.variant);
-      check(await shown() === 'solutions' && focus === 'paper', `the paper's × takes its card away and leaves the other, the focus back on "Paper" (${await shown()}, focus ${focus})`);
+      await p.click(NAME('paper'));
+      const back = await row(), same = await p.evaluate(sel => document.querySelector(`${sel} a[download]`).href, PDF('paper'));
+      check(back.lit === 'paper' && back.shown === 'paper' && same === paper.href, 'and one on "Paper" puts the paper back at once, the very same PDF');
     }
+    await p.click('.event .is-on > .pdf-x');
+    const none = await row();
+    check(none.lit === '' && none.cross === '' && none.shown === '' && none.focus === 'paper' && none.left === rest.left, `the × leaves nothing on the screen, the focus back on "Paper" (focus ${none.focus})`);
     const heard = [...new Set(await p.evaluate(() => window.__heard))];
     check(heard.includes('Loading the LaTeX engine…') && heard.includes('Cancelled.') && heard.includes('The paper is ready.') && heard.every(t => /[….]$/.test(t)), `a screen reader is told each step in whole words, without the counter seen on screen (${heard.map(t => `"${t}"`).join(', ')})`);
 
     // a slow or broken line, in the same browser: the engine and the PDFs are stored by now.  Not watched: events.js
     // logs what fails
-    const q = await c.newPage(), PAPER = '.event .event-make[data-variant="paper"]';
+    const q = await c.newPage(), PAPER = NAME('paper');
     await q.addInitScript(() => { window.__pdfs = 0; const url = URL.createObjectURL; URL.createObjectURL = b => { if (b.type === 'application/pdf') window.__pdfs++; return url.call(URL, b); }; });
     const hold = async what => {              // what is asked for waits until it is let go
       let go;
@@ -726,14 +734,14 @@ try {
     await q.tap(PAPER);
     await q.tap(PAPER);
     await letGo();
-    await q.waitForSelector(`${CARD('paper')} a[download]`, { timeout: 5000 }).catch(() => {});
-    const early = await q.evaluate(() => ({ pdfs: window.__pdfs, busy: document.querySelector('.event-make').disabled }));
+    await q.waitForSelector(`${PDF('paper')} a[download]`, { timeout: 5000 }).catch(() => {});
+    const early = await q.evaluate(() => ({ pdfs: window.__pdfs, busy: document.querySelector('.event .pdf-make').getAttribute('aria-disabled') === 'true' }));
     check(early.pdfs === 1 && !early.busy, `"Paper" pressed twice before the page's modules are there: they make it once they are, and once (${early.pdfs} PDFs)`);
     const TEXT = /\/competitions\/[^/]*combinatorics-cup\.json/;
     await q.route(TEXT, lose);
     await q.goto(`${base}/events.html`);
     await q.tap(PAPER);
-    const said = await q.locator(`${CARD('paper')} .alert`).textContent({ timeout: 5000 });
+    const said = await q.locator(`${PDF('paper')} .alert`).textContent({ timeout: 5000 });
     await q.unroute(TEXT, lose);
     check(/Could not download the paper's text/.test(said) && !/Reset/.test(said), `the paper's text does not come: the page says so and does not offer to reset the engine, which is sound ("${said}")`);
     const textGo = await hold(TEXT);
@@ -743,8 +751,43 @@ try {
     const stopped = await q.waitForFunction(() => document.querySelector('.event-status').textContent === 'Cancelled.', null, { timeout: 1000 }).then(() => true, () => false);
     await textGo();
     await q.tap(PAPER);
-    const later = await q.waitForSelector(`${CARD('paper')} a[download]`, { timeout: 5000 }).then(() => true, () => false);
+    const later = await q.waitForSelector(`${PDF('paper')} a[download]`, { timeout: 5000 }).then(() => true, () => false);
     check(stopped && later, `Cancel answers at once while the paper's text is on its way (${stopped}), and "Paper" pressed again makes it (${later})`);
+    // solutions that cannot be made, in a browser that has stored nothing: the paper is never lost for them
+    {
+      const fresh = await browser.newContext({ viewport: { width: 1000, height: 800 } }), u = await fresh.newPage(), thrown = [], DRAWINGS = /\/competitions\/[^/]+\/figures\//;
+      u.on('pageerror', e => thrown.push(String(e)));
+      const now = () => u.evaluate(() => { const e = document.querySelector('.event'); return { lit: [...e.querySelectorAll('.is-on')].map(n => n.dataset.variant).join('+'), status: e.querySelector('.event-status').textContent,
+        shown: [...e.querySelectorAll('.event-out > [data-variant]')].filter(b => b.checkVisibility()).map(b => b.dataset.variant).join('+'), greyed: !!e.querySelector('.is-stale'), focus: document.activeElement?.parentElement?.dataset.variant }; });
+      for (let visit = 0; visit < 2; visit++) {              // the second time the paper is stored, and the drawings are not in memory
+        await u.goto(`${base}/events.html`);
+        await u.click(NAME('paper'));
+        await u.waitForSelector(`${PDF('paper')} a[download]`, { timeout: 180000 });
+      }
+      await u.route(DRAWINGS, lose);
+      await u.click(NAME('solutions'));
+      await u.waitForSelector(`${PDF('solutions')} .alert`, { timeout: 60000 });
+      const failed = await now();
+      await u.click(NAME('paper'));
+      const back = await now();
+      await u.unroute(DRAWINGS, lose);
+      let go;
+      const gate = new Promise(done => { go = done; });
+      await u.route(DRAWINGS, async r => { await gate; await r.continue().catch(() => {}); });
+      await u.click(NAME('solutions'));
+      const again = await now();
+      await u.click('.event .event-cancel');
+      await u.waitForFunction(() => document.querySelector('.event-status').textContent === 'Cancelled.');
+      const kept = await now();
+      go();
+      check(failed.lit === 'solutions' && /could not be built/.test(failed.status) && back.lit === 'paper' && back.shown === 'paper' && back.status === ''
+        && again.lit === 'solutions' && again.shown === 'paper' && again.greyed && kept.lit === 'paper' && kept.shown === 'paper' && !kept.greyed,
+        `solutions that cannot be made leave the paper as it was, without their message ("${failed.status.slice(0, 60)}…"); tried again, the paper waits, and Cancel gives it back`);
+      await u.dblclick('.event .is-on > .pdf-x');
+      const none = await now();
+      check(none.lit === '' && none.shown === '' && none.status === '' && none.focus === 'paper' && thrown.length === 0, `the × pressed twice takes the PDF away, once (${thrown.length} errors, focus ${none.focus})`);
+      await fresh.close();
+    }
     const without = async file => {
       const t = await c.newPage();
       await t.route(`**/js/${file}*`, lose);
@@ -784,6 +827,35 @@ try {
     const onPaper = await logos();
     check(there && onScreen === 'imc.svg,icmc-dark.webp,smmc-dark.webp' && onPaper === 'imc.svg,icmc-light.webp,smmc-light.webp', `dark theme: the competitions' logos are printed in dark ink, not in the white letters of the screen (${onPaper}${there ? '' : ', not there yet'})`);
     await dark.close();
+  }
+
+  console.log('11. the people of the club: a line under the teams, and their page');
+  {
+    const c = await phone(); const p = watch(await c.newPage()); const doors = [];
+    for (const page of ['index.html', 'events.html', 'riddles.html', 'problems.html', 'propose.html', '404.html']) {
+      await p.goto(`${base}/${page}`);
+      doors.push(await p.evaluate(() => [...document.querySelectorAll('a[href$="people.html"]')].map(a => a.textContent).join('+')));
+    }
+    check(doors[0] && doors.slice(1).every(d => !d), `one line leads to the people of the club, "${doors[0]}" on the home page, and no other page has one (${doors.length} pages)`);
+    await p.goto(`${base}/index.html`);
+    const under = () => p.evaluate(() => { const line = document.querySelector('.people-link').getBoundingClientRect(), teams = document.querySelector('.teams'), words = [...teams.querySelectorAll('summary > span')].find(s => s.checkVisibility()).getBoundingClientRect();
+      return line.top >= teams.getBoundingClientRect().bottom && Math.abs(line.left - words.left) < 1; });
+    const folded = await under();
+    await p.click('.teams > summary');
+    check(folded && await under(), 'it stands under "Show the teams", word under word, and under the teams once they are shown');
+    await p.click('.people-link');
+    await p.waitForURL(/people\.html/, { timeout: 3000 }).catch(() => {});
+    const seen = await p.evaluate(() => { const all = q => [...document.querySelectorAll(q)], box = e => e.getBoundingClientRect();
+      return { h1: document.querySelector('h1')?.textContent, tab: document.title, names: all('.members dt').map(d => d.textContent), lines: all('.members dd').map(d => d.textContent.replace(/\s+/g, ' ').trim()),
+        whole: all('.members .did > span').every(post => box(post).height < 30), blank: all('.members .when > .vh').every(word => box(word).width <= 1) }; });
+    check(seen.h1 && seen.tab === `${seen.h1} | Math Olympiad Club at ETHZ` && seen.names.length > 5 && new Set(seen.names).size === seen.names.length, `it opens "${seen.h1}": ${seen.names.length} people, each named once`);
+    check(seen.lines.length >= seen.names.length && seen.lines.every(l => /^\S.* (Spring|Autumn) \d{4}( – (today|(Spring|Autumn) \d{4}))?$/.test(l)) && seen.lines.some(l => l.endsWith('today')) && seen.blank && seen.whole,
+      `each of the ${seen.lines.length} lines says a post and its semesters, with a blank for "today", and no post is cut in two on a phone`);
+    const wide = [];
+    for (const width of [320, 390, 768, 1200]) { await p.setViewportSize({ width, height: 800 }); wide.push(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)); }
+    const columns = await p.evaluate(() => new Set([...document.querySelectorAll('.members .when')].map(w => Math.round(w.getBoundingClientRect().left))).size);
+    check(wide.every(w => w <= 0) && columns === 1, `no sideways scroll from 320 to 1200 px wide (${wide.join(', ')}), and the semesters stand in one column on a computer`);
+    await c.close();
   }
 
   const real = errors.filter(e => !/Failed to load resource|net::ERR/.test(e));

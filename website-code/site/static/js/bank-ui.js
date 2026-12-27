@@ -745,9 +745,7 @@ function renderSelectionState() {
   picked.textContent = n || state.picked ? `${n} selected` : '';
   picked.hidden = !n && !state.picked;
   if (picked.getAttribute('aria-pressed') !== String(!!state.picked)) picked.setAttribute('aria-pressed', String(!!state.picked));
-  $('bank-out').querySelector('.bank-out-x').disabled = state.busy;
-  // busy: aria-disabled, not disabled, so the keyboard stays on the switch while its PDF is made
-  if (state.busy) $('bank-with-solutions').setAttribute('aria-disabled', 'true'); else $('bank-with-solutions').removeAttribute('aria-disabled');
+  lightNames();
   $('bank-clear-selection').hidden = n === 0;
   // busy: aria-disabled, not disabled, so a keyboard user's focus stays on the button while the PDF is made
   const create = $('bank-create');
@@ -764,8 +762,8 @@ function renderSelectionState() {
   $('bank-actions').classList.toggle('has-ticks', n > 0 || !!job);
   if (n < 2 && !$('bank-order').hidden) toggleOrderPanel(false);
   else if (!$('bank-order').hidden && orderKey(pdfOrder()) !== orderShown) renderOrder();     // only when the ticks or their order changed
-  // the solutions are offered for exactly the problems of the PDF on screen: no switch while the ticks or their order differ
-  if (lastCreate && !state.busy && !output.solutions) $('bank-solutions-line').hidden = pdfOrder().join(',') !== lastCreate.ids.join(',');
+  // the solutions are offered for exactly the problems of the PDF on screen: no "Solutions" while the ticks or their order differ
+  if (lastCreate && !state.busy && !output.solutions && shownPdf !== 'solutions') solutionsName().hidden = pdfOrder().join(',') !== lastCreate.ids.join(',');
 }
 
 /* Everything that follows the filters, drawn again.  menu false: the open menu stays (a handle of it is being dragged). */
@@ -1030,14 +1028,16 @@ function startDrag(e, li) {
   window.addEventListener('pointercancel', end);
 }
 
-/* ------------------------------------------------------------------ Create → the problem set; its switch → the same with solutions
-   One card, one PDF.  The switch "With solutions" puts the set with its solutions in the place of the set, and back:
-   each is compiled once and kept (output), so the switch then goes from one to the other at once.  The solutions are
-   never built by themselves, only asked for there, for exactly the problems of the set on the screen: a projected or
-   shared problem set cannot give them away by accident. */
+/* ------------------------------------------------------------------ Create → the problem set; "Solutions" → the same with solutions
+   One card, one PDF, its name lit in the row above it (bank-page.js::lightName).  A press on "Solutions" puts the set
+   with its solutions in the place of the set, one on "Problem set" puts it back: each is compiled once and kept (output),
+   so they then swap at once.  The solutions are never built by themselves, only asked for there, for exactly the
+   problems of the set on the screen: a projected or shared problem set cannot give them away by accident. */
 const output = { problems: null, solutions: null };
 let shownPdf = 'problems';      // which of the two is on the screen
-let makingSolutions = false;    // the switch was turned on and its PDF is not there yet
+let makingSolutions = false;    // "Solutions" was pressed and its PDF is not there yet
+const solutionsName = () => $('bank-show-solutions').parentElement;
+const lightNames = () => D.lightName($('bank-out').querySelector('.pdf-names'), makingSolutions ? 'solutions' : shownPdf, { busy: state.busy, back: makingSolutions ? 'problems' : null });
 let preambleText = null;
 let preambleReady = Promise.resolve();            // needed only for the .tex link: the PDF does not wait for it to start
 const preambleOrTimeout = () => Promise.race([preambleReady, new Promise(r => setTimeout(r, 1500))]);    // nor for long to show
@@ -1071,10 +1071,10 @@ function dropUrls(card) {             // the PDF and .tex links the card made
 function renderOutput(variant, res, err, idsForName) {
   const card = $('bank-out');
   shownPdf = variant;
-  $('bank-with-solutions').checked = variant === 'solutions';
-  card.querySelector('.bank-out-x').hidden = false;
-  const body = card.querySelector('.bank-out-body');
+  lightNames();
+  const body = card.querySelector('.bank-out-body'), inside = body.contains(document.activeElement);
   body.replaceChildren();
+  if (inside) card.querySelector('.is-on > .pdf-make').focus({ preventScroll: true });        // the keyboard was in the PDF that goes
   dropUrls(card);
   const mk = (bytes, type) => { const u = URL.createObjectURL(new Blob([bytes], { type })); card._urls.push(u); return u; };
   const ids = res ? res.ids : idsForName;
@@ -1096,7 +1096,8 @@ function renderOutput(variant, res, err, idsForName) {
 
 /* The card's cross: the problem set goes, with its solutions. */
 function clearOutput() {
-  if (state.busy) return;
+  if (state.busy || $('bank-output').hidden) return;
+  setStatus('');
   const card = $('bank-out'), inside = card.contains(document.activeElement);
   dropUrls(card);
   card.querySelector('.bank-out-body').replaceChildren();
@@ -1124,20 +1125,16 @@ async function onResetEngine() {
   }
 }
 
-/* The switch is there while the set on the screen is the one the ticks ask for (lastCreate). */
 function showPdf(variant) {
   renderOutput(variant, output[variant], null, lastCreate.ids);
 }
 
-async function onSolutionsSwitch() {
-  const sw = $('bank-with-solutions');
-  if (state.busy) {                          // turned off while its solutions are made: that cancels them; any other press is undone
-    if (makingSolutions && !sw.checked) job.abort(); else sw.checked = !sw.checked;
-    return;
-  }
-  if (!sw.checked) showPdf('problems');
-  else if (output.solutions) showPdf('solutions');
-  else await buildSolutions();
+/* A press on one of the two names. */
+async function onName(variant) {
+  if (state.busy) { if (makingSolutions && variant === 'problems') job.abort(); }        // back to the set while its solutions are made: that cancels them
+  else if (variant === shownPdf && output[variant]) return;
+  else if (output[variant]) { showPdf(variant); setStatus(''); }
+  else if (variant === 'solutions') await buildSolutions();
 }
 
 /* Resolves 'ok', 'cancelled' or 'failed'. */
@@ -1178,8 +1175,9 @@ async function onCreate() {
   output.solutions = null;
   lastCreate = null;
   $('bank-output').hidden = false;
-  $('bank-solutions-line').hidden = true;
-  $('bank-out').querySelector('.bank-out-x').hidden = true;
+  solutionsName().hidden = true;
+  shownPdf = 'problems';
+  lightNames();
   $('bank-out').querySelector('.bank-out-body').replaceChildren(el('div', { class: 'small text-muted', text: 'Compiling…' }));
   measureRows();
   $('bank-output').scrollIntoView({ behavior: smooth(), block: 'start' });
@@ -1198,13 +1196,13 @@ async function onCreate() {
     const done = mine.signal.aborted ? 'cancelled' : await compileInto('problems', ids, showMethods, 'The PDF is ready.', mine.signal);
     if (done === 'ok') {
       lastCreate = { ids, showMethods };
-      $('bank-solutions-line').hidden = false;
+      solutionsName().hidden = false;
     } else if (done === 'cancelled') {
       setStatus('Cancelled.');
       if (before.problems && before.lastCreate) {          // what was on the screen comes back
         output.problems = before.problems; output.solutions = before.solutions; lastCreate = before.lastCreate;
-        showPdf(before.shown);
-        $('bank-solutions-line').hidden = false;
+        showPdf(output[before.shown] ? before.shown : 'problems');
+        solutionsName().hidden = false;
       } else {
         $('bank-output').hidden = true;
       }
@@ -1243,27 +1241,27 @@ function focusOutput() {
   if (r.top < headHeight() || r.top > innerHeight * .5) card.scrollIntoView({ block: 'start', behavior: smooth() });
 }
 
-/* The switch turned on for the first time: the set stays on the screen, greyed, until its solutions take its place
-   (a cancel leaves it there, the switch off again).  The focus stays on the switch. */
+/* "Solutions" pressed for the first time: the set stays on the screen, greyed, until its solutions take its place (a
+   cancel leaves it there).  The focus stays on the name pressed. */
 async function buildSolutions() {
-  state.busy = true;
+  if (shownPdf !== 'problems') showPdf('problems');         // they failed once: the set waits this time too
+  state.busy = makingSolutions = true;
   const mine = job = new AbortController();
   renderSelectionState();
   const { ids, showMethods } = lastCreate;
-  const body = $('bank-out').querySelector('.bank-out-body'), sw = $('bank-with-solutions');
+  const body = $('bank-out').querySelector('.bank-out-body');
   body.classList.add('is-stale');
-  makingSolutions = true;
   let done = 'failed';
   try {
     done = await compileInto('solutions', ids, showMethods, 'The PDF with the solutions is ready.', mine.signal);
   } finally {
     makingSolutions = false;
     body.classList.remove('is-stale');
-    if (done === 'cancelled') sw.checked = false;
+    const onCancel = document.activeElement === $('bank-cancel');
     job = null;
     state.busy = false;
     renderSelectionState();
-    if (done === 'cancelled') focusAfterCancel(sw);
+    if (onCancel || lost()) $(solutionsName().hidden ? 'bank-show-set' : 'bank-show-solutions').focus({ preventScroll: true });
   }
 }
 
@@ -1342,8 +1340,10 @@ function wire() {
     tree.phoneOpen = false;
     update();
   });
-  $('bank-out').querySelector('.bank-out-x').addEventListener('click', clearOutput);
-  $('bank-with-solutions').addEventListener('change', onSolutionsSwitch);
+  $('bank-out').querySelector('.pdf-names').addEventListener('click', e => {
+    if (e.target.closest('.pdf-x')) clearOutput();
+    else if (e.target.closest('.pdf-make')) onName(e.target.closest('.pdf-name').dataset.variant);
+  });
   $('bank-clear-selection').addEventListener('click', () => {
     if (!state.busy) setStatus(''); state.selection.clear(); state.order = null;
     if (state.picked) { state.picked = null; update(); } else { renderResults(); syncUrl(); }

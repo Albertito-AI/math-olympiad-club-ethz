@@ -22,6 +22,7 @@ BANK_TEMPLATES_DIR = os.path.join(BANK_DIR, "templates")                  # prob
 BIB_FILE = os.path.join(BANK_DIR, "references.bib")
 RIDDLES_DIR = os.path.join(BANK_DIR, "miscellaneous", "calendrier-mathematique")   # the riddles of the day: riddles/, texts/ (bank/riddles.py)
 COMPETITIONS_DIR = os.path.join(BANK_DIR, "competitions")                 # the club's own competitions, a folder each (bank/competitions.py)
+PEOPLE_FILE = os.path.join(REPO, "association-documents", "people.csv")    # who held which post, when (bank/people.py)
 LOGO_DIR = os.path.join(REPO, "association-documents", "logo")            # logo.pdf, the seal in the papers' mastheads
 SITE_DIR = os.path.join(WEBSITE, "site")
 STATIC_DIR = os.path.join(SITE_DIR, "static")

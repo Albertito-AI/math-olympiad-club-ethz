@@ -73,7 +73,8 @@
 <section class="sec ruled">
     <h2 class="sec-title">Executive Committee</h2>
     <!-- First the posts that one person holds, always in sight. Then the teams, one click away: a figure where there is
-         room (site.css); a narrow screen and a screen reader get the list under it, which says the same: change both.
+         room (site.css); a narrow screen and a screen reader get the list under it, which says the same: change both, and
+         the sheet of everyone since the beginning, association-documents/people.csv (README.md, "The committee changes").
          In the figure a team is a circle through its members: the Training Coordinators a regular hexagon (centre
          (300, 200), radius 150, a corner every 60 degrees from 0), the Problem Finders a square (centre (477.45, 302.45),
          radius 75 x sqrt 2, a corner every 90 degrees from 15) that shares the hexagon's side from Antoine to Spas. The
@@ -118,6 +119,7 @@
             <div><dt>Problem Finder</dt><dd><span class="nm">Antoine du Fresne</span>, <span class="nm">Spas Dimitrov</span>, <span class="nm">Arnav Naidu</span>, <span class="nm">David Schindler</span></dd></div>
         </dl>
     </details>
+    <a class="people-link" href="{{ url_for('people') }}">Club archives</a>
 </section>
 {% if riddle_count %}<script type="module" src="{{ url_for('static', filename='js/riddle.js') }}{{ v }}"></script>
 {% endif %}{% endblock %}

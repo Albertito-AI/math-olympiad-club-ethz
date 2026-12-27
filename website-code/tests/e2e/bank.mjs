@@ -983,7 +983,7 @@ try {
   check(busyFocus.order && busyFocus.cancel, 'and Cancel takes the place of "PDF order"');
   await page.waitForFunction(() => document.activeElement && document.activeElement.closest('#bank-out'), null, { timeout: 5000 }).catch(() => {});
   check(await page.evaluate(() => !!(document.activeElement && document.activeElement.closest('#bank-out'))), 'when the PDF is ready, focus moves to it');
-  check(await page.evaluate(() => window.bank.output.solutions === null) && !(await page.isChecked('#bank-with-solutions')),
+  check(await page.evaluate(() => window.bank.output.solutions === null) && (await page.getAttribute('#bank-show-solutions', 'aria-pressed')) === 'false',
     'Create builds the problem set alone: the solutions PDF is not compiled');
   check((await page.textContent('#bank-status')).trim() === '' && (await page.textContent('#bank-announce')) === 'The PDF is ready.', 'the status line goes quiet once the PDF is there; a screen reader is told it is ready');
   check(!(await page.locator('#bank-order-btn').isHidden()) && await page.locator('#bank-cancel').isHidden(), 'the PDF made, "PDF order" is back and Cancel gone');
@@ -995,30 +995,37 @@ try {
     'no built-in PDF viewer: no PDF frame, an "Open PDF" and a "Download PDF" link instead');
   const pdfBytes = (v) => page.evaluate(v => Array.from(new Uint8Array(window.bank.output[v].pdf)), v);       // the one not on the screen too
   const askSolutions = async () => {
-    await page.focus('#bank-with-solutions'); await page.keyboard.press('Space');
+    await page.focus('#bank-show-solutions'); await page.keyboard.press('Enter');
     await waitPdf('solutions');
   };
-  // one card, one PDF: the switch "With solutions" puts the set with its solutions in the set's place, and back
+  // one card, one PDF: a press on "Solutions" puts the set with its solutions in the set's place, one on "Problem set" puts it back
   const onScreen = () => page.evaluate(() => ({ frames: document.querySelectorAll('#bank-output iframe').length, cards: document.querySelectorAll('#bank-output .card').length,
-    pdf: [...document.querySelectorAll('#bank-out a[download$=".pdf"]')].map(a => a.download.split('-')[1]).join('+'), on: document.getElementById('bank-with-solutions').checked,
+    pdf: [...document.querySelectorAll('#bank-out a[download$=".pdf"]')].map(a => a.download.split('-')[1]).join('+'), on: [...document.querySelectorAll('#bank-out .pdf-name.is-on')].map(n => n.dataset.variant).join('+'),
+    cross: [...document.querySelectorAll('#bank-out .pdf-x')].filter(x => getComputedStyle(x).visibility === 'visible').map(x => x.parentElement.dataset.variant).join('+'),
     focus: document.activeElement && document.activeElement.id, stale: document.querySelector('#bank-out .bank-out-body').classList.contains('is-stale') }));
-  const s0 = await onScreen();
-  check(await page.locator('#bank-solutions-line').isVisible() && !s0.on && s0.pdf === 'problems' && (await page.textContent('#bank-solutions-line')) === 'With solutions',
-    'the solutions are offered by a switch in the card, "With solutions", off');
-  await page.focus('#bank-with-solutions'); await page.keyboard.press('Space');
+  const press = async id => { await page.focus('#' + id); await page.keyboard.press('Enter'); };
+  const slid = () => page.waitForTimeout(350);                  // the × has come, and slid the next name aside
+  await slid();
+  const s0 = await onScreen(), names = await page.locator('#bank-out .pdf-make').allTextContents(), left = () => page.evaluate(() => document.getElementById('bank-show-solutions').getBoundingClientRect().left);
+  const with0 = await left();
+  check(names.join() === 'Problem set,Solutions' && await page.locator('#bank-show-solutions').isVisible() && s0.on === 'problems' && s0.cross === 'problems' && s0.pdf === 'problems',
+    'the card says its name once, lit and with its ×, and offers "Solutions" beside it');
+  await press('bank-show-solutions');
   const waiting = await onScreen();
   await waitPdf('solutions');
-  const s1 = await onScreen();
-  check(waiting.on && waiting.pdf === 'problems' && waiting.stale && s1.pdf === 'solutions' && !s1.stale && s1.frames <= 1 && s1.cards === 1 && s1.focus === 'bank-with-solutions',
-    `the switch turned on: the set waits, greyed, then its solutions take its place in the same card, the focus still on the switch (${s1.pdf}, ${s1.cards} card)`);
+  await slid();
+  const s1 = await onScreen(), without = await left();
+  check(waiting.on === 'solutions' && waiting.pdf === 'problems' && waiting.stale && s1.pdf === 'solutions' && s1.on === 'solutions' && s1.cross === 'solutions' && !s1.stale && s1.frames <= 1 && s1.cards === 1 && s1.focus === 'bank-show-solutions',
+    `"Solutions" pressed: the set waits, greyed, then its solutions take its place in the same card, the focus still on the name (${s1.pdf}, ${s1.cards} card)`);
+  check(with0 > without + 8, `the × goes over to "Solutions", which slides back to its place (${Math.round(with0)} → ${Math.round(without)} px)`);
   await page.evaluate(() => { window.bank.output.solutions.seen = true; });           // the same result object, or a new compile
-  await page.keyboard.press('Space');
+  await press('bank-show-set');
   const s2 = await onScreen();
-  check(s2.pdf === 'problems' && !s2.on && s2.frames <= 1, 'the switch off: the problem set is back at once');
-  await page.keyboard.press('Space');
+  check(s2.pdf === 'problems' && s2.on === 'problems' && s2.frames <= 1, '"Problem set" pressed: it is back at once');
+  await press('bank-show-solutions');
   const s3 = await onScreen();
-  check(s3.pdf === 'solutions' && s3.on && await page.evaluate(() => window.bank.output.solutions.seen === true), 'on again: the solutions at once, nothing compiled again');
-  await page.keyboard.press('Space');
+  check(s3.pdf === 'solutions' && s3.on === 'solutions' && await page.evaluate(() => window.bank.output.solutions.seen === true), 'and the solutions again at once, nothing compiled again');
+  await press('bank-show-set');
   const out = await page.evaluate(() => {
     const o = window.bank.output;
     return { p: { ids: o.problems.ids, tex: o.problems.mainTex }, s: { ids: o.solutions.ids, tex: o.solutions.mainTex } };
@@ -1072,15 +1079,15 @@ try {
   await page.uncheck('#bank-show-methods');
   await closeMenu();
 
-  await page.focus('#bank-with-solutions'); await page.keyboard.press('Space'); await page.keyboard.press('Space');       // on, then off before its PDF is there
+  await press('bank-show-solutions'); await press('bank-show-set');       // back before the solutions are there
   await page.waitForFunction(() => document.getElementById('bank-status').textContent === 'Cancelled.', null, { timeout: 20000 }).catch(() => {});
   const off = await onScreen();
-  check((await page.textContent('#bank-status')) === 'Cancelled.' && !off.on && off.pdf === 'problems' && !off.stale && off.focus === 'bank-with-solutions'
-    && !(await page.evaluate(() => !!window.bank.output.solutions)), 'the switch turned off while its solutions are made cancels them: the problem set stays, the keyboard on the switch');
+  check((await page.textContent('#bank-status')) === 'Cancelled.' && off.on === 'problems' && off.pdf === 'problems' && !off.stale && off.focus === 'bank-show-set'
+    && !(await page.evaluate(() => !!window.bank.output.solutions)), '"Problem set" pressed while its solutions are made cancels them: the set stays, the keyboard on its name');
   await askSolutions();
-  check(await page.locator('#bank-out .bank-out-x').isVisible() && (await page.locator('#bank-output .bank-out-x').count()) === 1
-    && (await page.textContent('#bank-out .card-header')) === 'Problem set', 'the card has one cross, after its name');
-  await page.click('#bank-out .bank-out-x');
+  await slid();
+  check((await onScreen()).cross === 'solutions', 'the card has one ×, after the name of the PDF on the screen');
+  await page.click('#bank-out .is-on > .pdf-x');
   check(await page.locator('#bank-output').isHidden() && !(await page.evaluate(() => !!window.bank.output.problems || !!window.bank.output.solutions))
     && (await page.evaluate(() => document.activeElement && document.activeElement.id)) === 'bank-create',
     'the cross clears the problem set with its solutions: the place of the PDF is empty, the keyboard on Create PDF');
@@ -1378,22 +1385,22 @@ try {
   await page.waitForSelector('#bank-results-head:not([hidden])');
   await page.click('#bank-create');
   await waitPdf('problems');
-  check(await page.locator('#bank-solutions-line').isVisible(), 'the solutions are offered for the PDF on screen');
+  check(await page.locator('#bank-show-solutions').isVisible(), 'the solutions are offered for the PDF on screen');
   await listAll();
   const sixth = page.locator(`${ROWS} .bank-check`).nth(5);
   await sixth.click();
-  check(await page.locator('#bank-solutions-line').isHidden(),
-    'one more tick: the switch is gone (Create PDF again makes a matching pair)');
+  check(await page.locator('#bank-show-solutions').isHidden(),
+    'one more tick: "Solutions" is gone (Create PDF again makes a matching pair)');
   await sixth.click();
-  check(await page.locator('#bank-solutions-line').isVisible(), 'that tick taken back: the switch is back');
+  check(await page.locator('#bank-show-solutions').isVisible(), 'that tick taken back: it is back');
   await sixth.click();
   await page.evaluate(() => { document.getElementById('bank-create').click(); document.getElementById('bank-cancel').click(); });
   await page.waitForFunction(() => !window.bank.state.busy);
-  check(await page.locator('#bank-out a[download="moc-problems-3p.pdf"]').isVisible() && await page.locator('#bank-solutions-line').isHidden() && (await page.textContent('#bank-status')) === 'Cancelled.',
-    'Create with other ticks, then Cancel: the PDF of before is back, without the switch');
+  check(await page.locator('#bank-out a[download="moc-problems-3p.pdf"]').isVisible() && await page.locator('#bank-show-solutions').isHidden() && (await page.textContent('#bank-status')) === 'Cancelled.',
+    'Create with other ticks, then Cancel: the PDF of before is back, without "Solutions"');
   await sixth.click();
   await askSolutions();
-  check(await page.locator('#bank-out a[download="moc-solutions-3p.pdf"]').isVisible(), 'its own ticks again: the switch gives its solutions');
+  check(await page.locator('#bank-out a[download="moc-solutions-3p.pdf"]').isVisible(), 'its own ticks again: "Solutions" gives them');
 
   console.log('7c. Cancel a PDF that never ends; the engine without the network; after a failed compile, reset it; plain error messages');
   {
@@ -1402,6 +1409,7 @@ try {
       const res = await r.fetch(); const j = await res.json();
       j.problems[pad(IDS[0])].statement = '\\def\\bankloop{\\bankloop}\\bankloop';            // pdfTeX never ends
       j.problems[pad(IDS[1])].statement = 'Broken: \\undefinedcontrolsequencexyz.';        // a LaTeX error
+      j.problems[pad(IDS[4])].solution = 'Broken: \\undefinedcontrolsequencexyz.';         // one in the solution alone
       await r.fulfill({ response: res, json: j });
     });
     const p7 = await ctx.newPage();
@@ -1427,6 +1435,29 @@ try {
       focus: document.activeElement && document.activeElement.id }));
     check(after.status === 'Cancelled.' && Date.now() - t0 < 5000 && after.cancel && after.output && after.create && after.focus === 'bank-create',
       `Cancel stops a compile that never ends at once: "${after.status}", no PDF card, Create ready and focused (${Date.now() - t0} ms)`);
+    // solutions that fail: the set is never lost for them
+    const now7 = () => p7.evaluate(() => ({ lit: [...document.querySelectorAll('#bank-out .is-on')].map(n => n.dataset.variant).join('+'), pdf: document.querySelector('#bank-out a[download$=".pdf"]')?.download.split('-')[1] || '',
+      stale: !!document.querySelector('#bank-out .is-stale'), status: document.getElementById('bank-status').textContent }));
+    await p7.goto(`${base}/problems.html?sel=${IDS[4]}`);
+    await p7.waitForSelector('#bank-results-head:not([hidden])');
+    await p7.click('#bank-create');
+    await p7.waitForSelector('#bank-out a[download^="moc-problems"]', { timeout: 120000 });
+    await p7.click('#bank-show-solutions');
+    await p7.waitForSelector('#bank-out .alert', { timeout: 60000 });
+    const failed7 = await now7();
+    await p7.click('#bank-show-set');
+    const back7 = await now7();
+    await p7.click('#bank-show-solutions');
+    await p7.waitForSelector('#bank-out .alert', { timeout: 60000 });
+    await p7.evaluate(() => document.getElementById('bank-show-solutions').click());
+    const again7 = await now7();
+    await p7.waitForSelector('#bank-out .alert', { timeout: 60000 });
+    await p7.evaluate(() => { document.getElementById('bank-create').click(); document.getElementById('bank-cancel').click(); });
+    await p7.waitForFunction(() => !window.bank.state.busy);
+    const kept7 = await now7();
+    check(failed7.lit === 'solutions' && /could not be built/.test(failed7.status) && back7.lit === 'problems' && back7.pdf === 'problems' && back7.status === ''
+      && again7.lit === 'solutions' && again7.pdf === 'problems' && again7.stale && kept7.lit === 'problems' && kept7.pdf === 'problems',
+      'solutions that fail leave the set as it was, without their message; tried again, the set waits; Create then Cancel gives the set back, not an empty card');
     // the engine stored, then stopped by a Cancel; its files cannot be downloaded any more
     const tick7 = id => p7.evaluate(id => document.getElementById(`bank-p-${id}`).click(), id);       // by script: the page is still scrolling after a Create
     const busytex = /\/static\/busytex\//, refused = [];
@@ -1635,7 +1666,7 @@ try {
     const name = await p3.evaluate(() => { const b = document.getElementById('theme-toggle'); return { label: b.getAttribute('aria-label'), text: b.innerText.trim() }; });
     check(name.label === null && name.text.toLowerCase() === (scheme === 'dark' ? 'light' : 'dark'), `the theme button is named by what it shows ("${name.text}")`);
     check(logos.length === 1 && logos[0].includes(scheme === 'dark' ? 'dark' : 'light'), `only the ${scheme} logo is downloaded (${logos.join(', ')})`);
-    for (const pg of ['index.html', 'events.html', 'riddles.html', 'propose.html']) {
+    for (const pg of ['index.html', 'events.html', 'riddles.html', 'people.html', 'propose.html']) {
       await p3.goto(`${base}/${pg}`);
       await p3.waitForLoadState('load');
       const sw = await p3.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);

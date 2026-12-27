@@ -349,7 +349,7 @@
   // A page's module sets <html data-ready> once it has started.  Until then (a second after the first paint on a slow
   // line) the first press on Paper or Solutions is kept on its button: events.js makes it again.
   document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('.event-make');
+    var b = e.target.closest && e.target.closest('.event .pdf-make');
     if (b && !root.hasAttribute('data-ready') && !document.querySelector('[data-pressed]')) b.setAttribute('data-pressed', '');
   });
   // A page whose script fails to load shows its [data-load-error] message instead of staying empty.  After data-ready

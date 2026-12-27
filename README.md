@@ -8,7 +8,7 @@ The repository of the Math Olympiad Club at ETH Zürich: the club's documents, i
 
 | Where | What |
 |---|---|
-| [`association-documents/`](association-documents/) | The club as an association: statutes (`.tex` + PDF), the signed founding minutes, and the seal for documents (`logo/logo.pdf`) |
+| [`association-documents/`](association-documents/) | The club as an association: statutes (`.tex` + PDF), the signed founding minutes, who held which post and when (`people.csv`, a sheet for Excel; the site's page of the people shows it), and the seal for documents (`logo/logo.pdf`) |
 | [`problem-bank/`](problem-bank/) | The problem bank: one LaTeX file per problem, the tag list, preamble and bibliography, work in progress |
 | [`website-code/`](website-code/) | The website: build script, templates, tests, and the generated pages deployed to GitHub Pages |
 
@@ -55,10 +55,20 @@ Then open http://localhost:8000/problems.html. It needs [uv](https://docs.astral
 - `python3 -m bank.validate --compile` (in `website-code/`) validates and compiles the problem files and the shared results alone.
 - Tests: `npm test` (unit tests of the search, order and propose logic, JS/Python parity tests, Python validator tests, and headless-browser tests: the Problems page (filter, tick, order, both PDFs checked) and the Propose page (form, live preview, the generated file passes `bank.validate --compile`)).
 
+### The committee changes
+
+`association-documents/people.csv` keeps who held which post since the club began; the site lists it on the page behind "Club archives", under the teams of the home page. It opens in Excel or Numbers.
+
+1. One line per post held: `name`, `post`, `from`, `to`, and `source`, what proves it (the minutes). `from` and `to` are semesters, `Autumn 2026` or `Spring 2027`; `to` stays empty while the post is held.
+2. Somebody leaves a post: fill in the `to` of their line. Never delete a line.
+3. Somebody takes a post: add a line, anywhere in the sheet, with the post spelled as on the other lines.
+4. Save it as "CSV UTF-8".
+5. Change the names on the home page too: `website-code/templates/index.html`, "Executive Committee". A test compares the two and stops the deploy while they disagree.
+
 ### Repository structure
 
 ```
-association-documents/      ← statutes.tex + statutes.pdf, signed founding minutes
+association-documents/      ← statutes.tex + statutes.pdf, signed founding minutes, people.csv
   logo/logo.pdf             ← the club's seal for documents (LaTeX, print); the website's drawings of it are in website-code/site/static/images/seal-*.svg
 problem-bank/
   problems/                 ← one .tex per problem
@@ -73,8 +83,8 @@ problem-bank/
   history-review.md         ← AI history pass results to review (temporary)
 website-code/
   build.py                  ← validates, compiles, writes site data + engine bundle, renders templates/ into site/
-  bank/                     ← Python library: paths, tags, problem parser/validator, shared results, stitch, data, riddles, competitions
-  templates/                ← Jinja2 templates (base, index, events, riddles, problems, propose; sponsor-logo.svg is a part of index)
+  bank/                     ← Python library: paths, tags, problem parser/validator, shared results, stitch, data, riddles, competitions, people
+  templates/                ← Jinja2 templates (base, index, events, riddles, people, problems, propose; sponsor-logo.svg is a part of index)
   site/                     ← the site as served (GitHub Pages); site/static/js/bank-*.js is the page's code
   tools/                    ← busytex_bundle.py (in-browser TeX engine bundle), subset_fonts.py (web fonts), seal_images.mjs (icons and link preview from the seal)
   tests/                    ← unit (node:test), python (unittest), e2e (Playwright)

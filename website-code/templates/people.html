@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Everybody who holds or held a post, from association-documents/people.csv (bank/people.py::listed). Only the line under
+     the teams on the home page leads here. -->
+<section class="sec">
+    <h1 class="node lit">Our Members, Past and Present</h1>
+    <dl class="members">
+        {%- for p in members %}
+        <div><dt>{{ p.name|e }}</dt>
+            {%- for h in p.held %}
+            <dd><span class="did">{% for post in h.posts %}<span>{{ post|e }}{% if not loop.last %},{% endif %}</span> {% endfor %}</span><span class="when">{{ h.when }}{% if h.now %}<span class="vh"> today</span>{% endif %}</span></dd>
+            {%- endfor %}</div>
+        {%- endfor %}
+    </dl>
+</section>
+{% endblock %}

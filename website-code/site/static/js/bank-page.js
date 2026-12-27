@@ -31,6 +31,19 @@ export function resetButton(err, onclick) {
   return el('button', { type: 'button', class: 'btn btn-link btn-sm bank-reset-engine', onclick }, 'Reset the LaTeX engine');
 }
 
+/* The names of the PDFs made in one place, in a row (.pdf-names): the one on the screen is lit and has its ×; null: none
+   is.  While a PDF is made (busy) no name has a × and only `back`, whose PDF waits on the screen, can be pressed. */
+export function lightName(row, variant, { busy = false, back = null } = {}) {
+  row.classList.toggle('is-busy', busy);
+  for (const name of row.querySelectorAll('.pdf-name')) {
+    const make = name.querySelector('.pdf-make'), on = name.dataset.variant === variant;
+    name.classList.toggle('is-on', on);
+    make.setAttribute('aria-pressed', String(on));
+    // aria-disabled, not disabled: the keyboard stays on it while its PDF is made
+    if (busy && name.dataset.variant !== back) make.setAttribute('aria-disabled', 'true'); else make.removeAttribute('aria-disabled');
+  }
+}
+
 /* The keyboard focus is nowhere: what was focused went away (a PDF replaced, a card cleared, Cancel hidden). */
 export const lost = () => !document.activeElement || document.activeElement === document.body;
 
