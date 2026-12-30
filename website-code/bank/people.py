@@ -59,13 +59,20 @@ def _cells(raw, name):
     except UnicodeDecodeError:
         raise ValueError(f"{name} is not UTF-8, its accents would be lost: in Excel, save it as \"CSV UTF-8\"") from None
     text = unicodedata.normalize("NFC", text).replace("\r\n", "\n").replace("\r", "\n")
-    separator = ";" if ";" in text.partition("\n")[0] else ","
-    if separator == ";":                       # opened where the separator is a comma, then saved: commas at the ends
-        text = re.sub(r",+$", "", text, flags=re.M)
-    lines = list(csv.reader(io.StringIO(text), delimiter=separator))
-    for n, cells in enumerate(lines, 1):
-        if any("\n" in c and separator in c for c in cells):
-            raise ValueError(f"{name}, line {n}: a quotation mark is opened and never closed")
+    header = text.partition("\n")[0]
+    separator = ";" if ";" in header else ","
+    if separator == ";" and header.endswith(","):
+        # A sheet saved in the wrong locale adds empty columns to the header
+        # too. In an ordinary semicolon sheet final commas belong to the source.
+        text = "\n".join(line.rstrip(",") for line in text.split("\n"))
+    reader = csv.reader(io.StringIO(text), delimiter=separator, strict=True)
+    lines = []
+    try:
+        for cells in reader:
+            lines.append(cells)
+    except csv.Error as exc:
+        detail = "a quotation mark is opened and never closed" if str(exc) == "unexpected end of data" else str(exc)
+        raise ValueError(f"{name}, line {len(lines) + 1}: {detail}") from exc
     return lines
 
 
