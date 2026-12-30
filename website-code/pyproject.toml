@@ -8,7 +8,8 @@ description = "Website and problem bank of the Math Olympiad Club at ETHZ, hoste
 requires-python = ">=3.15"
 dependencies = [
     "jinja2>=3.1.6",
-    "pypdf>=7.1.1",
+    # Generated fixtures only. GHSA-rvrg-hgq3-7xhv remains open.
+    "pypdf>=7.4.2,<8",
     "pyyaml>=6.0.4",
 ]
 
