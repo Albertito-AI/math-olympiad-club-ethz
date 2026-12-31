@@ -88,8 +88,7 @@ website-code/
   site/                     ← the site as served (GitHub Pages); site/static/js/bank-*.js is the page's code
   tools/                    ← busytex_bundle.py (in-browser TeX engine bundle), subset_fonts.py (web fonts), seal_images.mjs (icons and link preview from the seal)
   tests/                    ← unit (node:test), python (unittest), e2e (Playwright)
-.github/workflows/          ← deploy.yml: TeX Live + build + tests; on main a broken problem file is left out and the run
-                               ends red, any other failure → nothing deploys;
+.github/workflows/          ← deploy.yml: TeX Live + build + tests; publish on main only when the full bank passes
                                number-new-problems.yml: new-<title>.tex → NNNN-<title>.tex after a merge
 .github/CODEOWNERS          ← paths that run code (CI, site, local preview): a code owner is asked to review pull
                                requests that touch them

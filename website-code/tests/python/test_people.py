@@ -77,6 +77,23 @@ class Sheet(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "CSV UTF-8"):
             load(HEAD + line, encoding="mac-roman")
 
+    def test_quoted_sources_are_read_as_whole_csv_fields(self):
+        for sep in (";", ","):
+            with self.subTest(separator=sep):
+                line = sep.join(["Zoé A", "Reviewer", "Autumn 2026", "", '"minutes,\r\npage 2; item ""A"""'])
+                rows = load(HEAD.replace(";", sep) + line + "\r\n")
+                self.assertEqual(rows[0]["source"], 'minutes, page 2; item "A"')
+                for ending in ('"missing end', '"missing end\n', '"minutes"oops'):
+                    with self.assertRaisesRegex(ValueError, "people.csv, line 2:"):
+                        load(HEAD.replace(";", sep) + sep.join(["Al", "Chair", "Autumn 2026", "", ending]))
+
+    def test_many_rows_keep_a_trailing_comma_in_the_source(self):
+        lines = [f"Member {i};Reviewer;Spring 2026;;minutes {i}," for i in range(2000)]
+        rows = load(HEAD + "\n".join(lines))
+        self.assertEqual(len(rows), len(lines))
+        for i, row in enumerate(rows):
+            self.assertEqual(row["source"], f"minutes {i},")
+
     def test_every_fault_is_named_with_its_line(self):
         for line, fault in (("Al;;Autumn 2025;;", "no post"), (";Reviewer;Autumn 2025;;", "no name"), ("Al;Reviewer;Oct-25;;", "not a semester, e.g. Autumn 2025"),
                             ("Al;Reviewer;Autumn 2025;now;", "not a semester, e.g. Spring 2026"), ("Al;Reviewer;Autumn 2025;Spring 2025;", "ends .* before it starts"),
