@@ -22,9 +22,6 @@ jobs:
     timeout-minutes: 45          # a first run (TeX Live + engine assets uncached) takes about 15 min; a stuck compile stops here
     env:
       UV_LOCKED: '1'             # every uv command fails if website-code/uv.lock no longer matches pyproject.toml
-    outputs:
-      left_out: ${{ steps.leave_out.outputs.left_out }}
-      left_out_files: ${{ steps.leave_out.outputs.files }}
     defaults:
       run:
         working-directory: website-code
@@ -92,14 +89,8 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ hashFiles('website-code/package-lock.json') }}
 
-      # On main, a problem or shared result that fails the build's checks is deleted from this checkout, with whatever
-      # cites a broken result, so that one broken file does not stop the site (bank/leave_out.py, which says when it
-      # stops the deploy all the same).  The job "left-out" then turns the run red.  Pull requests stay strict.
-      - name: Leave out broken problems (main only)
-        id: leave_out
-        if: github.event_name != 'pull_request'
-        run: uv run python -m bank.leave_out --delete
-
+      # Build the complete bank on both main and pull requests. A failed
+      # problem leaves the last complete Pages deployment in place.
       # --preview takes EVERY problem (reviewed or not, and new-*.tex) and trims the engine bundle against all of them:
       # the deployed bundle covers whatever the public site needs, and a proposal is tested in the browser engine too.
       - name: Build (validate + compile every problem, site data for all problems, engine bundle, HTML)
@@ -144,19 +135,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
-
-  # A deploy that left files out (bank/leave_out.py) still ends red, so that GitHub mails whoever pushed.
-  left-out:
-    if: github.event_name != 'pull_request' && needs.build.outputs.left_out != '' && needs.build.outputs.left_out != '0'
-    needs: [build, deploy]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Problems left out of the site
-        env:
-          COUNT: ${{ needs.build.outputs.left_out }}
-          FILES: ${{ needs.build.outputs.left_out_files }}
-        run: |
-          echo "::error title=Problems left out of the site::The site was deployed without $COUNT file(s): fix them and push again (the build job's summary says what is wrong with each one)."
-          echo "$FILES" | jq -r '.[]'
-          exit 1
